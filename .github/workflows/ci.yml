@@ -1,0 +1,65 @@
+name: BrainDrop CI Pipeline
+
+# Trigger: run on every push or pull request to main
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  build-and-test:
+    name: Build Docker Image & Run Tests
+    runs-on: ubuntu-latest
+
+    steps:
+
+      # ── Step 1: Pull the repository code ───────────────────────────────────
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      # ── Step 2: Set up Docker Buildx (enables advanced build features) ──────
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # ── Step 3: Build the Docker image from our Dockerfile ─────────────────
+      - name: Build Docker Image
+        run: |
+          echo "Building BrainDrop Docker image..."
+          docker build -t braindrop:latest .
+          echo "✅ Docker image built successfully."
+
+      # ── Step 4: Verify the image exists ────────────────────────────────────
+      - name: Verify Docker Image
+        run: |
+          docker images braindrop
+          echo "✅ Image verified."
+
+      # ── Step 5: Run unit tests inside the container ─────────────────────────
+      - name: Run Tests in Docker
+        run: |
+          echo "Running pytest inside Docker container..."
+          docker run --rm braindrop:latest \
+            pytest test_app.py -v --tb=short
+          echo "✅ All tests passed."
+
+      # ── Step 6: Run tests with coverage report ──────────────────────────────
+      - name: Run Tests with Coverage
+        run: |
+          docker run --rm braindrop:latest \
+            pytest test_app.py --cov=app --cov-report=term-missing
+          echo "✅ Coverage report complete."
+
+      # ── Step 7: Smoke test — confirm the app starts without crashing ────────
+      - name: Smoke Test App
+        run: |
+          echo "Running smoke test (non-interactive)..."
+          docker run --rm braindrop:latest \
+            python -c "
+          from app import QUESTIONS, PASS_SCORE, TIME_LIMIT
+          assert len(QUESTIONS) == 3, 'Expected 3 categories'
+          assert PASS_SCORE == 60, 'Expected pass score of 60'
+          assert TIME_LIMIT == 10, 'Expected time limit of 10s'
+          print('Smoke test passed: config values are correct.')
+          "
+          echo "✅ Smoke test passed."
